@@ -301,6 +301,58 @@ button.primary:hover {
 }
 
 @media (max-width: 700px) {
+  body {
+    align-items: flex-start;
+    padding: 8px;
+  }
+
+  .app-shell {
+    gap: 8px;
+  }
+
+  .hud-bar {
+    padding: 9px;
+  }
+
+  .brand {
+    width: 100%;
+  }
+
+  .brand h1 {
+    font-size: 0.95rem;
+    letter-spacing: 0.07em;
+  }
+
+  .status-pills {
+    width: 100%;
+  }
+
+  .pill {
+    flex: 1;
+    min-width: 0;
+    padding: 5px 7px;
+  }
+
+  .pill .label {
+    font-size: 0.57rem;
+  }
+
+  .controls-bar {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .controls-bar select {
+    flex: 1 1 0;
+    min-width: 0;
+    width: 0;
+  }
+
+  .controls-bar button,
+  .controls-bar select {
+    min-height: 40px;
+  }
+
   .touch-controls {
     display: grid;
     grid-template-areas:
@@ -325,4 +377,19 @@ button.primary:hover {
   .touch-controls [data-move="-1,0"] { grid-area: left; }
   .touch-controls [data-move="0,1"] { grid-area: down; }
   .touch-controls [data-move="1,0"] { grid-area: right; }
+
+  .legend-bar {
+    gap: 8px 14px;
+    font-size: 0.72rem;
+  }
+}
+
+@media (max-width: 360px) {
+  .brand h1 {
+    font-size: 0.82rem;
+  }
+
+  .pill .value {
+    font-size: 0.76rem;
+  }
 }
