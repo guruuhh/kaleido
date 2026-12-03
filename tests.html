@@ -65,6 +65,19 @@
           game.loadLevel(1);
           equal(game.getState().def.targetSpeed, 20);
           equal(game.getState().towers.length, 3);
+          game.loadLevel(2);
+          equal(game.getState().towers.length, 4);
+        });
+        test("rejects malformed level definitions", () => {
+          let message = "";
+          try {
+            game.validateLevelDefinition({ name: "broken", map: [] }, 0);
+          } catch (error) {
+            message = error.message;
+          }
+          if (!message.includes("map must contain")) {
+            throw new Error("malformed map was not reported");
+          }
         });
         test("resets a player after unstable floor collapses", () => {
           game.loadLevel(0);

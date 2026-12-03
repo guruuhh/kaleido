@@ -147,9 +147,105 @@
     return [];
   }
 
+  function validateLevelDefinition(def, idx) {
+    const invalid = (reason) => {
+      throw new Error(`Invalid level ${idx + 1}: ${reason}`);
+    };
+    if (!def || typeof def.name !== "string" || !def.name) {
+      invalid("a name is required");
+    }
+    if (!Array.isArray(def.map) || def.map.length !== ROWS) {
+      invalid(`map must contain ${ROWS} rows`);
+    }
+    for (const [y, row] of def.map.entries()) {
+      if (typeof row !== "string" || row.length !== COLS || /[^.#U]/.test(row)) {
+        invalid(`map row ${y + 1} must be ${COLS} tiles of ., #, or U`);
+      }
+    }
+    if (!Number.isInteger(def.axisX) || def.axisX < 0 || def.axisX >= COLS) {
+      invalid("symmetry axis is outside the board");
+    }
+    if (!Number.isFinite(def.targetSpeed) || def.targetSpeed <= 0) {
+      invalid("target speed must be positive");
+    }
+
+    const occupied = new Set();
+    const validatePosition = (piece, label) => {
+      if (
+        !piece ||
+        !Number.isInteger(piece.x) ||
+        !Number.isInteger(piece.y) ||
+        piece.x < 0 ||
+        piece.x >= COLS ||
+        piece.y < 0 ||
+        piece.y >= ROWS
+      ) {
+        invalid(`${label} position is outside the board`);
+      }
+      if (def.map[piece.y][piece.x] === "#") {
+        invalid(`${label} is placed on a blocked tile`);
+      }
+      const key = `${piece.x},${piece.y}`;
+      if (occupied.has(key)) invalid(`multiple pieces occupy ${key}`);
+      occupied.add(key);
+    };
+
+    validatePosition(def.playerStart, "player");
+    if (!Array.isArray(def.generators) || !def.generators.length) {
+      invalid("at least one generator is required");
+    }
+    for (const [i, generator] of def.generators.entries()) {
+      validatePosition(generator, `generator ${i + 1}`);
+      if (
+        !Number.isInteger(generator.dir) ||
+        generator.dir < 0 ||
+        generator.dir > 3 ||
+        !Number.isFinite(generator.power) ||
+        generator.power <= 0
+      ) {
+        invalid(`generator ${i + 1} has invalid direction or power`);
+      }
+    }
+    if (!Array.isArray(def.towers) || !def.towers.length) {
+      invalid("at least one tower is required");
+    }
+    for (const [i, tower] of def.towers.entries()) {
+      validatePosition(tower, `tower ${i + 1}`);
+      if (typeof tower.label !== "string" || !tower.label) {
+        invalid(`tower ${i + 1} requires a label`);
+      }
+    }
+    if (!Array.isArray(def.shards)) invalid("shards must be an array");
+    const pairCounts = new Map();
+    for (const [i, shard] of def.shards.entries()) {
+      validatePosition(shard, `shard ${i + 1}`);
+      if (
+        !["straight", "bend", "splitter"].includes(shard.type) ||
+        !Number.isInteger(shard.rot) ||
+        shard.rot < 0 ||
+        shard.rot > 3 ||
+        typeof shard.movable !== "boolean" ||
+        !Number.isInteger(shard.symPair) ||
+        shard.symPair < 0
+      ) {
+        invalid(`shard ${i + 1} has invalid configuration`);
+      }
+      if (shard.symPair > 0) {
+        pairCounts.set(shard.symPair, (pairCounts.get(shard.symPair) || 0) + 1);
+      }
+    }
+    for (const [pair, count] of pairCounts) {
+      if (count !== 2) invalid(`symmetry pair ${pair} must contain exactly two shards`);
+    }
+  }
+
   function loadLevel(idx) {
-    currentLevelIdx = idx;
+    if (!Number.isInteger(idx) || idx < 0 || idx >= LEVELS.length) {
+      throw new RangeError(`Unknown level index: ${idx}`);
+    }
     const def = LEVELS[idx];
+    validateLevelDefinition(def, idx);
+    currentLevelIdx = idx;
     UI.levelSelect.value = String(idx);
     UI.subtitle.textContent = def.name;
     UI.targetSpeed.textContent = `${def.targetSpeed} kt`;
@@ -893,6 +989,7 @@
     window.KaleidoTest = Object.freeze({
       getState: () => state,
       getLevelCount: () => LEVELS.length,
+      validateLevelDefinition,
       loadLevel,
       move: tryMovePlayer,
       rotateAt(x, y) {
