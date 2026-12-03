@@ -153,6 +153,7 @@
   let hoverTile = null;
   let animationFrameId = null;
   let previousFocus = null;
+  let playerAnimation = null;
 
   function getShardPorts(type, rot) {
     const r = ((rot % 4) + 4) % 4;
@@ -319,6 +320,7 @@
       clicks: 0,
       elapsed: 0,
     };
+    playerAnimation = null;
 
     recomputeWindAndSymmetry();
     showToast(`${def.name} — Balance all towers to ${def.targetSpeed} kt!`);
@@ -511,8 +513,12 @@
       shard.y = py;
     }
 
+    const from = getPlayerRenderPosition();
     state.player.x = nx;
     state.player.y = ny;
+    playerAnimation = motionPreference.matches
+      ? null
+      : { from, to: { x: nx, y: ny }, elapsed: 0, duration: 0.14 };
     state.moves += 1;
 
     const cell = state.grid[ny][nx];
@@ -522,6 +528,16 @@
     }
 
     recomputeWindAndSymmetry();
+  }
+
+  function getPlayerRenderPosition() {
+    if (!playerAnimation) return { ...state.player };
+    const progress = Math.min(playerAnimation.elapsed / playerAnimation.duration, 1);
+    const eased = progress * progress * (3 - 2 * progress);
+    return {
+      x: playerAnimation.from.x + (playerAnimation.to.x - playerAnimation.from.x) * eased,
+      y: playerAnimation.from.y + (playerAnimation.to.y - playerAnimation.from.y) * eased,
+    };
   }
 
   function resetUnstableAndPlayer() {
@@ -535,6 +551,7 @@
       }
     }
     state.player = { ...state.def.playerStart };
+    playerAnimation = null;
     recomputeWindAndSymmetry();
     showToast("Unstable glass crumbled! Returned to tower entrance.", 2.4);
   }
@@ -955,7 +972,8 @@
   }
 
   function drawPlayer() {
-    const { cx, cy } = tileCenter(state.player.x, state.player.y);
+    const position = getPlayerRenderPosition();
+    const { cx, cy } = tileCenter(position.x, position.y);
     ctx.save();
     ctx.translate(cx, cy);
 
@@ -986,6 +1004,10 @@
   function update(dt) {
     if (!motionPreference.matches) animTime += dt;
     if (!state) return;
+    if (playerAnimation) {
+      playerAnimation.elapsed += dt;
+      if (playerAnimation.elapsed >= playerAnimation.duration) playerAnimation = null;
+    }
 
     if (!state.won) {
       state.elapsed += dt;
@@ -1073,6 +1095,7 @@
       getState: () => state,
       getLevelCount: () => LEVELS.length,
       getAnimationTime: () => animTime,
+      getPlayerRenderPosition,
       validateLevelDefinition,
       loadLevel,
       move: tryMovePlayer,

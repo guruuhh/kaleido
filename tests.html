@@ -55,6 +55,17 @@
           equal(game.getState().player.x, 4);
           equal(game.getState().moves, 1);
         });
+        test("eases the player between tiles", () => {
+          game.loadLevel(0);
+          game.move(-1, 0);
+          game.update(0.07);
+          const halfway = game.getPlayerRenderPosition().x;
+          if (!(halfway > 4 && halfway < 5)) {
+            throw new Error(`expected an in-between position, received ${halfway}`);
+          }
+          game.update(0.08);
+          equal(game.getPlayerRenderPosition().x, 4);
+        });
         test("rotates shards and counts rotations", () => {
           const before = game.getState().shards[0].rot;
           game.rotateAt(5, 3);
