@@ -132,6 +132,7 @@
   let animTime = 0;
   let toastTimer = 0;
   let hoverTile = null;
+  let animationFrameId = null;
 
   function getShardPorts(type, rot) {
     const r = ((rot % 4) + 4) % 4;
@@ -978,12 +979,26 @@
   }
 
   function loop(now) {
+    if (document.hidden) {
+      animationFrameId = null;
+      return;
+    }
     const dt = Math.min(0.05, (now - lastTime) / 1000);
     lastTime = now;
     update(dt);
     render();
-    requestAnimationFrame(loop);
+    animationFrameId = requestAnimationFrame(loop);
   }
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      if (animationFrameId !== null) cancelAnimationFrame(animationFrameId);
+      animationFrameId = null;
+      return;
+    }
+    lastTime = performance.now();
+    animationFrameId = requestAnimationFrame(loop);
+  });
 
   if (new URLSearchParams(window.location.search).has("test")) {
     window.KaleidoTest = Object.freeze({
@@ -1005,5 +1020,5 @@
   }
 
   loadLevel(0);
-  requestAnimationFrame(loop);
+  if (!document.hidden) animationFrameId = requestAnimationFrame(loop);
 })();
