@@ -889,6 +889,24 @@
     requestAnimationFrame(loop);
   }
 
+  if (new URLSearchParams(window.location.search).has("test")) {
+    window.KaleidoTest = Object.freeze({
+      getState: () => state,
+      getLevelCount: () => LEVELS.length,
+      loadLevel,
+      move: tryMovePlayer,
+      rotateAt(x, y) {
+        const shard = getShardAt(x, y);
+        if (!shard) return false;
+        shard.rot = (shard.rot + 1) % 4;
+        state.clicks += 1;
+        recomputeWindAndSymmetry();
+        return true;
+      },
+      update,
+    });
+  }
+
   loadLevel(0);
   requestAnimationFrame(loop);
 })();

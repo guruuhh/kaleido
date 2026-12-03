@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kaleido Anemometer Tests</title>
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; margin: 2rem; }
+    li.pass { color: #16783a; }
+    li.fail { color: #b42318; }
+    iframe { position: absolute; width: 1px; height: 1px; border: 0; }
+  </style>
+</head>
+<body>
+  <h1>Kaleido Anemometer Regression Tests</h1>
+  <p id="summary" role="status">Running tests…</p>
+  <ol id="results"></ol>
+  <iframe id="game" src="index.html?test" title="Game under test"></iframe>
+  <script>
+    const results = document.getElementById("results");
+    const summary = document.getElementById("summary");
+    const frame = document.getElementById("game");
+
+    frame.addEventListener("load", () => {
+      try {
+        const game = frame.contentWindow.KaleidoTest;
+        if (!game) throw new Error("Test interface was not enabled");
+
+        let passed = 0;
+        function test(name, assertion) {
+          const item = document.createElement("li");
+          try {
+            assertion();
+            item.className = "pass";
+            item.textContent = `PASS: ${name}`;
+            passed += 1;
+          } catch (error) {
+            item.className = "fail";
+            item.textContent = `FAIL: ${name} — ${error.message}`;
+          }
+          results.appendChild(item);
+        }
+        function equal(actual, expected) {
+          if (actual !== expected) {
+            throw new Error(`expected ${expected}, received ${actual}`);
+          }
+        }
+
+        test("loads the first level", () => {
+          equal(game.getState().def.targetSpeed, 30);
+          equal(game.getState().towers.length, 2);
+        });
+        test("moves the player and counts steps", () => {
+          game.move(-1, 0);
+          equal(game.getState().player.x, 4);
+          equal(game.getState().moves, 1);
+        });
+        test("rotates shards and counts rotations", () => {
+          const before = game.getState().shards[0].rot;
+          game.rotateAt(5, 3);
+          equal(game.getState().shards[0].rot, (before + 1) % 4);
+          equal(game.getState().clicks, 1);
+        });
+        test("loads levels with their own tower layouts", () => {
+          game.loadLevel(1);
+          equal(game.getState().def.targetSpeed, 20);
+          equal(game.getState().towers.length, 3);
+        });
+        test("resets a player after unstable floor collapses", () => {
+          game.loadLevel(0);
+          game.move(1, 0);
+          game.move(0, -1);
+          game.update(2.1);
+          equal(game.getState().player.x, 5);
+          equal(game.getState().player.y, 5);
+          equal(game.getState().grid[4][6].unstableState, "intact");
+        });
+
+        const failures = results.querySelectorAll(".fail").length;
+        summary.textContent = `${passed} passed, ${failures} failed`;
+        summary.dataset.result = failures ? "fail" : "pass";
+      } catch (error) {
+        summary.textContent = `Test runner failed: ${error.message}`;
+        summary.dataset.result = "fail";
+      }
+    }, { once: true });
+  </script>
+</body>
+</html>
