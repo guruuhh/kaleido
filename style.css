@@ -403,4 +403,16 @@ button.primary:hover {
   .pill .value {
     font-size: 0.76rem;
   }
+
+  .controls-bar {
+    flex-wrap: wrap;
+  }
+
+  .controls-bar select {
+    flex-basis: 100%;
+  }
+
+  .controls-bar button {
+    flex: 1 1 auto;
+  }
 }

@@ -44,6 +44,7 @@
     resetBtn: document.getElementById("reset-btn"),
     undoBtn: document.getElementById("undo-btn"),
     hintBtn: document.getElementById("hint-btn"),
+    soundBtn: document.getElementById("sound-btn"),
     moveButtons: document.querySelectorAll("[data-move]"),
     helpBtn: document.getElementById("help-btn"),
     toast: document.getElementById("toast"),
@@ -158,6 +159,8 @@
   let previousFocus = null;
   let playerAnimation = null;
   let undoSnapshot = null;
+  let audioContext = null;
+  let soundEnabled = false;
   const completedLevels = new Set();
 
   function getShardPorts(type, rot) {
@@ -172,6 +175,50 @@
       return [(r + 3) % 4, r, (r + 1) % 4];
     }
     return [];
+  }
+
+  function playTone(frequency, duration = 0.1, type = "sine") {
+    if (!soundEnabled || !audioContext || audioContext.state !== "running") return;
+    const now = audioContext.currentTime;
+    const oscillator = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+    oscillator.type = type;
+    oscillator.frequency.setValueAtTime(frequency, now);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.06, now + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    oscillator.connect(gain);
+    gain.connect(audioContext.destination);
+    oscillator.start(now);
+    oscillator.stop(now + duration);
+  }
+
+  async function toggleSound() {
+    if (soundEnabled) {
+      soundEnabled = false;
+      UI.soundBtn.textContent = "Sound: Off";
+      UI.soundBtn.setAttribute("aria-pressed", "false");
+      return;
+    }
+    if (typeof window.AudioContext !== "function") {
+      showToast("Sound effects are not supported by this browser.", 3);
+      return;
+    }
+
+    try {
+      audioContext = audioContext || new window.AudioContext();
+      await audioContext.resume();
+      soundEnabled = true;
+      UI.soundBtn.textContent = "Sound: On";
+      UI.soundBtn.setAttribute("aria-pressed", "true");
+      playTone(660, 0.12, "triangle");
+    } catch (error) {
+      soundEnabled = false;
+      UI.soundBtn.textContent = "Sound: Off";
+      UI.soundBtn.setAttribute("aria-pressed", "false");
+      console.error("Unable to enable sound effects.", error);
+      showToast("Sound effects could not be enabled.", 3);
+    }
   }
 
   function openOverlay(overlay, focusTarget) {
@@ -494,6 +541,7 @@
     state.clicks += 1;
     recomputeWindAndSymmetry();
     showToast("Shard rotated 90° clockwise.", 1.2);
+    playTone(520, 0.09, "triangle");
   }
 
   function saveUndoSnapshot() {
@@ -654,6 +702,7 @@
       ? `Best time: ${best.time.toFixed(1)}s  •  Fewest steps: ${best.moves}`
       : "Personal best could not be saved in browser storage.";
     UI.victoryStats.textContent = `Time: ${state.elapsed.toFixed(1)}s  •  Steps: ${state.moves}  •  Rotations: ${state.clicks}  •  ${bestSummary}`;
+    playTone(760, 0.18, "sine");
     UI.nextLevelBtn.style.display = currentLevelIdx < LEVELS.length - 1 ? "inline-block" : "none";
     openOverlay(
       UI.victoryOverlay,
@@ -694,6 +743,7 @@
       ? null
       : { from, to: { x: nx, y: ny }, elapsed: 0, duration: 0.14 };
     state.moves += 1;
+    playTone(360, 0.06);
 
     const cell = state.grid[ny][nx];
     if (cell.base === "U" && cell.unstableState === "intact") {
@@ -816,6 +866,7 @@
   UI.resetBtn.addEventListener("click", () => loadLevel(currentLevelIdx));
   UI.undoBtn.addEventListener("click", undoLastAction);
   UI.hintBtn.addEventListener("click", showHint);
+  UI.soundBtn.addEventListener("click", toggleSound);
   UI.replayBtn.addEventListener("click", () => loadLevel(currentLevelIdx));
   UI.nextLevelBtn.addEventListener("click", () => {
     if (currentLevelIdx < LEVELS.length - 1) loadLevel(currentLevelIdx + 1);
@@ -1295,6 +1346,8 @@
       saveBestResult,
       getBestStatsKey: () => BEST_STATS_KEY,
       refreshLevelCompletion,
+      getSoundEnabled: () => soundEnabled,
+      toggleSound,
       validateLevelDefinition,
       loadLevel,
       move: tryMovePlayer,
