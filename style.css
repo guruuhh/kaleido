@@ -152,6 +152,12 @@ button:hover {
   background: #252c50;
 }
 
+select:focus-visible,
+button:focus-visible {
+  outline: 3px solid var(--accent-cyan);
+  outline-offset: 2px;
+}
+
 button:active {
   transform: translateY(1px);
 }
