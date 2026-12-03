@@ -262,8 +262,9 @@
         },
       ];
 
-      while (queue.length > 0) {
-        const beam = queue.shift();
+      let queueHead = 0;
+      while (queueHead < queue.length) {
+        const beam = queue[queueHead++];
         let { x, y, inDir, fromX, fromY, speed, path } = beam;
         const outDir = OPP[inDir];
 
