@@ -41,6 +41,7 @@
     towersPill: document.getElementById("towers-pill"),
     levelSelect: document.getElementById("level-select"),
     resetBtn: document.getElementById("reset-btn"),
+    hintBtn: document.getElementById("hint-btn"),
     moveButtons: document.querySelectorAll("[data-move]"),
     helpBtn: document.getElementById("help-btn"),
     toast: document.getElementById("toast"),
@@ -488,6 +489,25 @@
     showToast("Shard rotated 90° clockwise.", 1.2);
   }
 
+  function showHint() {
+    if (!state || state.won) return;
+    if (!state.symmetryAligned) {
+      showToast("Hint: mirror each rose-shard pair across the center axis.", 4);
+      return;
+    }
+
+    const tower = state.towers.find((candidate) => candidate.speed !== state.def.targetSpeed);
+    if (!tower) {
+      showToast("Hint: check the rose-shard pairs along the symmetry axis.", 4);
+      return;
+    }
+    const direction = tower.speed < state.def.targetSpeed ? "needs more wind" : "has too much wind";
+    showToast(
+      `Hint: ${tower.label} ${direction} (${tower.speed}/${state.def.targetSpeed} kt). Redirect a beam to correct it.`,
+      4,
+    );
+  }
+
   function triggerVictory() {
     state.won = true;
     UI.victoryTitle.textContent = `${state.def.name} Complete!`;
@@ -648,6 +668,7 @@
     loadLevel(Number(e.target.value));
   });
   UI.resetBtn.addEventListener("click", () => loadLevel(currentLevelIdx));
+  UI.hintBtn.addEventListener("click", showHint);
   UI.replayBtn.addEventListener("click", () => loadLevel(currentLevelIdx));
   UI.nextLevelBtn.addEventListener("click", () => {
     if (currentLevelIdx < LEVELS.length - 1) loadLevel(currentLevelIdx + 1);
@@ -1121,6 +1142,8 @@
       getLevelCount: () => LEVELS.length,
       getAnimationTime: () => animTime,
       getPlayerRenderPosition,
+      showHint,
+      getToastText: () => UI.toast.textContent,
       validateLevelDefinition,
       loadLevel,
       move: tryMovePlayer,

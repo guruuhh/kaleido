@@ -50,6 +50,12 @@
           equal(game.getState().def.targetSpeed, 30);
           equal(game.getState().towers.length, 2);
         });
+        test("offers a clue for the current symmetry state", () => {
+          game.showHint();
+          if (!game.getToastText().includes("mirror each rose-shard pair")) {
+            throw new Error("hint did not reflect the current symmetry state");
+          }
+        });
         test("moves the player and counts steps", () => {
           game.move(-1, 0);
           equal(game.getState().player.x, 4);
