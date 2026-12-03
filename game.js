@@ -250,7 +250,6 @@
     state.windSegments = [];
 
     for (const gen of state.generators) {
-      const visited = new Set();
       const queue = [
         {
           x: gen.x + DX[gen.dir],
@@ -259,19 +258,20 @@
           fromX: gen.x,
           fromY: gen.y,
           speed: gen.power,
+          path: new Set(),
         },
       ];
 
       while (queue.length > 0) {
         const beam = queue.shift();
-        let { x, y, inDir, fromX, fromY, speed } = beam;
+        let { x, y, inDir, fromX, fromY, speed, path } = beam;
         const outDir = OPP[inDir];
 
         // March through empty air until hitting a boundary or component
         while (true) {
           const key = `${x},${y},${inDir}`;
-          if (visited.has(key)) break;
-          visited.add(key);
+          if (path.has(key)) break;
+          path.add(key);
 
           if (x < 0 || x >= COLS || y < 0 || y >= ROWS) break;
           const cell = state.grid[y][x];
@@ -307,6 +307,7 @@
                 fromX: x,
                 fromY: y,
                 speed: nextSpeed,
+                path: new Set(path),
               });
             }
             break;
