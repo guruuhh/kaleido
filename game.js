@@ -1,0 +1,892 @@
+(() => {
+  const canvas = document.getElementById("game-canvas");
+  const ctx = canvas.getContext("2d");
+
+  const COLS = 11;
+  const ROWS = 7;
+  const TILE = 76;
+  const BOARD_X = Math.floor((canvas.width - COLS * TILE) / 2);
+  const BOARD_Y = Math.floor((canvas.height - ROWS * TILE) / 2);
+
+  // Directions: 0=N, 1=E, 2=S, 3=W
+  const DX = [0, 1, 0, -1];
+  const DY = [-1, 0, 1, 0];
+  const OPP = [2, 3, 0, 1];
+  const MIRROR_DIR = [0, 3, 2, 1];
+
+  const UI = {
+    subtitle: document.getElementById("level-subtitle"),
+    targetSpeed: document.getElementById("target-speed"),
+    symmetryStatus: document.getElementById("symmetry-status"),
+    symmetryPill: document.getElementById("symmetry-pill"),
+    towersStatus: document.getElementById("towers-status"),
+    towersPill: document.getElementById("towers-pill"),
+    levelSelect: document.getElementById("level-select"),
+    resetBtn: document.getElementById("reset-btn"),
+    helpBtn: document.getElementById("help-btn"),
+    toast: document.getElementById("toast"),
+    victoryOverlay: document.getElementById("victory-overlay"),
+    victoryTitle: document.getElementById("victory-title"),
+    victoryDesc: document.getElementById("victory-desc"),
+    victoryStats: document.getElementById("victory-stats"),
+    nextLevelBtn: document.getElementById("next-level-btn"),
+    replayBtn: document.getElementById("replay-btn"),
+    helpOverlay: document.getElementById("help-overlay"),
+    closeHelpBtn: document.getElementById("close-help-btn"),
+  };
+
+  // Level Definitions
+  // Legend for map rows: '.' = solid glass, '#' = void/pillar, 'U' = unstable glass (2.0s)
+  const LEVELS = [
+    {
+      name: "LEVEL 1 – STAINED GLASS",
+      targetSpeed: 30,
+      axisX: 5,
+      playerStart: { x: 5, y: 5 },
+      map: [
+        "#.........#",
+        "#.........#",
+        "#....U....#",
+        "#.....U...#",
+        "#.....U...#",
+        "#.........#",
+        "###########",
+      ],
+      generators: [{ x: 5, y: 1, dir: 2, power: 60 }],
+      towers: [
+        { x: 2, y: 5, label: "WEST" },
+        { x: 8, y: 5, label: "EAST" },
+      ],
+      shards: [
+        { x: 5, y: 3, type: "splitter", rot: 1, movable: false, symPair: 0 },
+        { x: 2, y: 3, type: "bend", rot: 0, movable: false, symPair: 1 },
+        { x: 7, y: 4, type: "bend", rot: 3, movable: true, symPair: 1 },
+      ],
+    },
+    {
+      name: "LEVEL 2 – ROSE SYMMETRY",
+      targetSpeed: 20,
+      axisX: 5,
+      playerStart: { x: 5, y: 3 },
+      map: [
+        "#.........#",
+        "#.........#",
+        "#....U....#",
+        "#.....U...#",
+        "#.....U...#",
+        "#.........#",
+        "###########",
+      ],
+      generators: [
+        { x: 1, y: 1, dir: 1, power: 40 },
+        { x: 9, y: 1, dir: 3, power: 20 },
+      ],
+      towers: [
+        { x: 1, y: 5, label: "WEST" },
+        { x: 5, y: 5, label: "CENTER" },
+        { x: 9, y: 5, label: "EAST" },
+      ],
+      shards: [
+        { x: 3, y: 1, type: "splitter", rot: 0, movable: false, symPair: 0 },
+        { x: 5, y: 1, type: "bend", rot: 0, movable: false, symPair: 0 },
+        { x: 3, y: 5, type: "bend", rot: 0, movable: false, symPair: 1 },
+        { x: 7, y: 5, type: "bend", rot: 2, movable: false, symPair: 1 },
+        { x: 7, y: 3, type: "bend", rot: 0, movable: true, symPair: 0 },
+      ],
+    },
+    {
+      name: "LEVEL 3 – GRAND CATHEDRAL",
+      targetSpeed: 15,
+      axisX: 5,
+      playerStart: { x: 5, y: 4 },
+      map: [
+        "###.....###",
+        "#.........#",
+        "#...U.U...#",
+        "#.........#",
+        "#...U.U...#",
+        "#.........#",
+        "###########",
+      ],
+      generators: [{ x: 5, y: 0, dir: 2, power: 60 }],
+      towers: [
+        { x: 1, y: 5, label: "NW" },
+        { x: 3, y: 5, label: "SW" },
+        { x: 7, y: 5, label: "SE" },
+        { x: 9, y: 5, label: "NE" },
+      ],
+      shards: [
+        { x: 5, y: 1, type: "splitter", rot: 1, movable: false, symPair: 0 },
+        { x: 3, y: 1, type: "splitter", rot: 0, movable: false, symPair: 1 },
+        { x: 7, y: 1, type: "splitter", rot: 3, movable: false, symPair: 1 },
+        { x: 2, y: 3, type: "bend", rot: 0, movable: true, symPair: 2 },
+        { x: 8, y: 3, type: "bend", rot: 3, movable: true, symPair: 2 },
+      ],
+    },
+  ];
+
+  // Runtime State
+  let currentLevelIdx = 0;
+  let state = null;
+  let lastTime = performance.now();
+  let animTime = 0;
+  let toastTimer = 0;
+  let hoverTile = null;
+
+  function getShardPorts(type, rot) {
+    const r = ((rot % 4) + 4) % 4;
+    if (type === "straight") {
+      return r % 2 === 0 ? [0, 2] : [1, 3];
+    }
+    if (type === "bend") {
+      return [r, (r + 1) % 4];
+    }
+    if (type === "splitter") {
+      return [(r + 3) % 4, r, (r + 1) % 4];
+    }
+    return [];
+  }
+
+  function loadLevel(idx) {
+    currentLevelIdx = idx;
+    const def = LEVELS[idx];
+    UI.levelSelect.value = String(idx);
+    UI.subtitle.textContent = def.name;
+    UI.targetSpeed.textContent = `${def.targetSpeed} kt`;
+    UI.victoryOverlay.classList.add("hidden");
+
+    const grid = [];
+    for (let y = 0; y < ROWS; y++) {
+      const row = [];
+      for (let x = 0; x < COLS; x++) {
+        const ch = def.map[y][x];
+        row.push({
+          base: ch,
+          unstableState: ch === "U" ? "intact" : null,
+          unstableTimer: ch === "U" ? 2.0 : 0,
+        });
+      }
+      grid.push(row);
+    }
+
+    state = {
+      def,
+      grid,
+      player: { ...def.playerStart },
+      generators: def.generators.map((g) => ({ ...g })),
+      towers: def.towers.map((t) => ({ ...t, speed: 0, angle: 0 })),
+      shards: def.shards.map((s, i) => ({ ...s, id: i })),
+      windSegments: [],
+      symmetryAligned: false,
+      won: false,
+      moves: 0,
+      clicks: 0,
+      elapsed: 0,
+    };
+
+    recomputeWindAndSymmetry();
+    showToast(`${def.name} — Balance all towers to ${def.targetSpeed} kt!`);
+  }
+
+  function showToast(msg, duration = 2.6) {
+    UI.toast.textContent = msg;
+    UI.toast.classList.remove("hidden");
+    toastTimer = duration;
+  }
+
+  function isWalkableFloor(x, y) {
+    if (x < 0 || x >= COLS || y < 0 || y >= ROWS) return false;
+    const cell = state.grid[y][x];
+    if (cell.base === "#") return false;
+    if (cell.base === "U" && cell.unstableState === "crumbled") return false;
+    return true;
+  }
+
+  function getTowerAt(x, y) {
+    return state.towers.find((t) => t.x === x && t.y === y) || null;
+  }
+
+  function getGeneratorAt(x, y) {
+    return state.generators.find((g) => g.x === x && g.y === y) || null;
+  }
+
+  function getShardAt(x, y) {
+    return state.shards.find((s) => s.x === x && s.y === y) || null;
+  }
+
+  function isEmptyFloor(x, y) {
+    return (
+      isWalkableFloor(x, y) &&
+      !getTowerAt(x, y) &&
+      !getGeneratorAt(x, y) &&
+      !getShardAt(x, y)
+    );
+  }
+
+  function checkSymmetry() {
+    const axisX = state.def.axisX;
+    const pairIds = [...new Set(state.shards.map((s) => s.symPair).filter((p) => p > 0))];
+    if (pairIds.length === 0) return true;
+
+    for (const pid of pairIds) {
+      const pair = state.shards.filter((s) => s.symPair === pid);
+      if (pair.length !== 2) return false;
+      const [a, b] = pair;
+      if (a.type !== b.type) return false;
+      if (a.y !== b.y || a.x + b.x !== axisX * 2) return false;
+
+      const portsA = getShardPorts(a.type, a.rot).map((d) => MIRROR_DIR[d]).sort();
+      const portsB = getShardPorts(b.type, b.rot).slice().sort();
+      if (portsA.length !== portsB.length) return false;
+      for (let i = 0; i < portsA.length; i++) {
+        if (portsA[i] !== portsB[i]) return false;
+      }
+    }
+    return true;
+  }
+
+  function recomputeWindAndSymmetry() {
+    for (const t of state.towers) t.speed = 0;
+    state.windSegments = [];
+
+    for (const gen of state.generators) {
+      const visited = new Set();
+      const queue = [
+        {
+          x: gen.x + DX[gen.dir],
+          y: gen.y + DY[gen.dir],
+          inDir: OPP[gen.dir],
+          fromX: gen.x,
+          fromY: gen.y,
+          speed: gen.power,
+        },
+      ];
+
+      while (queue.length > 0) {
+        const beam = queue.shift();
+        let { x, y, inDir, fromX, fromY, speed } = beam;
+        const outDir = OPP[inDir];
+
+        // March through empty air until hitting a boundary or component
+        while (true) {
+          const key = `${x},${y},${inDir}`;
+          if (visited.has(key)) break;
+          visited.add(key);
+
+          if (x < 0 || x >= COLS || y < 0 || y >= ROWS) break;
+          const cell = state.grid[y][x];
+          if (cell.base === "#" || (cell.base === "U" && cell.unstableState === "crumbled")) {
+            break;
+          }
+
+          state.windSegments.push({ x1: fromX, y1: fromY, x2: x, y2: y, speed });
+
+          const tower = getTowerAt(x, y);
+          if (tower) {
+            tower.speed += speed;
+            break;
+          }
+
+          if (getGeneratorAt(x, y)) {
+            break;
+          }
+
+          const shard = getShardAt(x, y);
+          if (shard) {
+            const ports = getShardPorts(shard.type, shard.rot);
+            if (!ports.includes(inDir)) break;
+            const nextSpeed = shard.type === "splitter" ? Math.floor(speed / 2) : speed;
+            if (nextSpeed <= 0) break;
+
+            for (const p of ports) {
+              if (p === inDir) continue;
+              queue.push({
+                x: x + DX[p],
+                y: y + DY[p],
+                inDir: OPP[p],
+                fromX: x,
+                fromY: y,
+                speed: nextSpeed,
+              });
+            }
+            break;
+          }
+
+          // Empty walkable air: continue straight
+          fromX = x;
+          fromY = y;
+          x += DX[outDir];
+          y += DY[outDir];
+        }
+      }
+    }
+
+    state.symmetryAligned = checkSymmetry();
+
+    // Update HUD
+    const target = state.def.targetSpeed;
+    const balancedCount = state.towers.filter((t) => t.speed === target).length;
+    UI.towersStatus.textContent = `${balancedCount} / ${state.towers.length}`;
+    UI.towersPill.classList.toggle("ok", balancedCount === state.towers.length);
+
+    UI.symmetryStatus.textContent = state.symmetryAligned ? "ALIGNED" : "MISALIGNED";
+    UI.symmetryPill.classList.toggle("ok", state.symmetryAligned);
+    UI.symmetryPill.classList.toggle("warn", !state.symmetryAligned);
+
+    if (!state.won && balancedCount === state.towers.length && state.symmetryAligned) {
+      triggerVictory();
+    }
+  }
+
+  function triggerVictory() {
+    state.won = true;
+    UI.victoryTitle.textContent = `${state.def.name} Complete!`;
+    UI.victoryDesc.textContent = `All ${state.towers.length} tower anemometers equalized at ${state.def.targetSpeed} kt with perfect stained-glass symmetry.`;
+    UI.victoryStats.textContent = `Time: ${state.elapsed.toFixed(1)}s  •  Steps: ${state.moves}  •  Rotations: ${state.clicks}`;
+    UI.nextLevelBtn.style.display = currentLevelIdx < LEVELS.length - 1 ? "inline-block" : "none";
+    UI.victoryOverlay.classList.remove("hidden");
+  }
+
+  function tryMovePlayer(dx, dy) {
+    if (state.won) return;
+    const nx = state.player.x + dx;
+    const ny = state.player.y + dy;
+    if (!isWalkableFloor(nx, ny)) return;
+    if (getTowerAt(nx, ny) || getGeneratorAt(nx, ny)) return;
+
+    const shard = getShardAt(nx, ny);
+    if (shard) {
+      if (!shard.movable) {
+        showToast("Fixed shard — click it to rotate, or push gold-framed shards!", 1.8);
+        return;
+      }
+      const px = nx + dx;
+      const py = ny + dy;
+      if (!isEmptyFloor(px, py)) {
+        showToast("Blocked! Cannot push shard there.", 1.5);
+        return;
+      }
+      shard.x = px;
+      shard.y = py;
+    }
+
+    state.player.x = nx;
+    state.player.y = ny;
+    state.moves += 1;
+
+    const cell = state.grid[ny][nx];
+    if (cell.base === "U" && cell.unstableState === "intact") {
+      cell.unstableState = "cracking";
+      cell.unstableTimer = 2.0;
+    }
+
+    recomputeWindAndSymmetry();
+  }
+
+  function resetUnstableAndPlayer() {
+    for (let y = 0; y < ROWS; y++) {
+      for (let x = 0; x < COLS; x++) {
+        const cell = state.grid[y][x];
+        if (cell.base === "U") {
+          cell.unstableState = "intact";
+          cell.unstableTimer = 2.0;
+        }
+      }
+    }
+    state.player = { ...state.def.playerStart };
+    recomputeWindAndSymmetry();
+    showToast("Unstable glass crumbled! Returned to tower entrance.", 2.4);
+  }
+
+  // Input Handlers
+  window.addEventListener("keydown", (e) => {
+    if (!UI.helpOverlay.classList.contains("hidden")) {
+      if (e.key === "Escape") UI.helpOverlay.classList.add("hidden");
+      return;
+    }
+    const k = e.key.toLowerCase();
+    if (k === "w" || e.key === "ArrowUp") {
+      e.preventDefault();
+      tryMovePlayer(0, -1);
+    } else if (k === "s" || e.key === "ArrowDown") {
+      e.preventDefault();
+      tryMovePlayer(0, 1);
+    } else if (k === "a" || e.key === "ArrowLeft") {
+      e.preventDefault();
+      tryMovePlayer(-1, 0);
+    } else if (k === "d" || e.key === "ArrowRight") {
+      e.preventDefault();
+      tryMovePlayer(1, 0);
+    } else if (k === "r") {
+      loadLevel(currentLevelIdx);
+    }
+  });
+
+  function canvasToGrid(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    const cx = (clientX - rect.left) * scaleX;
+    const cy = (clientY - rect.top) * scaleY;
+    const gx = Math.floor((cx - BOARD_X) / TILE);
+    const gy = Math.floor((cy - BOARD_Y) / TILE);
+    if (gx < 0 || gx >= COLS || gy < 0 || gy >= ROWS) return null;
+    return { x: gx, y: gy };
+  }
+
+  canvas.addEventListener("mousemove", (e) => {
+    hoverTile = canvasToGrid(e.clientX, e.clientY);
+  });
+
+  canvas.addEventListener("mouseleave", () => {
+    hoverTile = null;
+  });
+
+  canvas.addEventListener("click", (e) => {
+    if (state.won) return;
+    const pos = canvasToGrid(e.clientX, e.clientY);
+    if (!pos) return;
+    const shard = getShardAt(pos.x, pos.y);
+    if (shard) {
+      shard.rot = (shard.rot + 1) % 4;
+      state.clicks += 1;
+      recomputeWindAndSymmetry();
+    }
+  });
+
+  UI.levelSelect.addEventListener("change", (e) => {
+    loadLevel(Number(e.target.value));
+  });
+  UI.resetBtn.addEventListener("click", () => loadLevel(currentLevelIdx));
+  UI.replayBtn.addEventListener("click", () => loadLevel(currentLevelIdx));
+  UI.nextLevelBtn.addEventListener("click", () => {
+    if (currentLevelIdx < LEVELS.length - 1) loadLevel(currentLevelIdx + 1);
+  });
+  UI.helpBtn.addEventListener("click", () => UI.helpOverlay.classList.remove("hidden"));
+  UI.closeHelpBtn.addEventListener("click", () => UI.helpOverlay.classList.add("hidden"));
+
+  // Rendering Helpers
+  function tileCenter(gx, gy) {
+    return {
+      cx: BOARD_X + gx * TILE + TILE / 2,
+      cy: BOARD_Y + gy * TILE + TILE / 2,
+    };
+  }
+
+  function drawBackgroundRose() {
+    const cx = BOARD_X + state.def.axisX * TILE + TILE / 2;
+    const cy = BOARD_Y + (ROWS * TILE) / 2;
+
+    const grad = ctx.createRadialGradient(cx, cy, 30, cx, cy, 460);
+    grad.addColorStop(0, "rgba(78, 226, 236, 0.14)");
+    grad.addColorStop(0.5, "rgba(233, 84, 181, 0.08)");
+    grad.addColorStop(1, "rgba(9, 11, 20, 0)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Subtle rotating stained-glass mandala behind the board
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(animTime * 0.04);
+    ctx.strokeStyle = "rgba(212, 175, 55, 0.11)";
+    ctx.lineWidth = 1.5;
+    for (let r of [140, 230, 320]) {
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    for (let i = 0; i < 16; i++) {
+      const a = (i * Math.PI) / 8;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * 60, Math.sin(a) * 60);
+      ctx.lineTo(Math.cos(a) * 320, Math.sin(a) * 320);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawTiles() {
+    for (let y = 0; y < ROWS; y++) {
+      for (let x = 0; x < COLS; x++) {
+        const cell = state.grid[y][x];
+        const px = BOARD_X + x * TILE;
+        const py = BOARD_Y + y * TILE;
+
+        if (cell.base === "#" || (cell.base === "U" && cell.unstableState === "crumbled")) {
+          // Void / Stained-glass frame border
+          ctx.fillStyle = "rgba(7, 9, 18, 0.72)";
+          ctx.fillRect(px + 2, py + 2, TILE - 4, TILE - 4);
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.04)";
+          ctx.strokeRect(px + 2, py + 2, TILE - 4, TILE - 4);
+          continue;
+        }
+
+        // Solid or Unstable stained-glass tile
+        const isEven = (x + y) % 2 === 0;
+        if (cell.base === "U") {
+          const tRatio = Math.max(0, cell.unstableTimer / 2.0);
+          ctx.fillStyle =
+            cell.unstableState === "cracking"
+              ? `rgba(255, ${Math.floor(110 * tRatio + 50)}, 75, 0.32)`
+              : "rgba(255, 184, 77, 0.18)";
+        } else {
+          ctx.fillStyle = isEven ? "rgba(33, 44, 84, 0.78)" : "rgba(25, 34, 68, 0.78)";
+        }
+        ctx.fillRect(px + 2, py + 2, TILE - 4, TILE - 4);
+
+        // Lead came border
+        ctx.strokeStyle =
+          cell.base === "U" ? "rgba(255, 184, 77, 0.7)" : "rgba(212, 175, 55, 0.25)";
+        ctx.lineWidth = cell.base === "U" ? 2 : 1;
+        ctx.strokeRect(px + 2, py + 2, TILE - 4, TILE - 4);
+
+        // Unstable cracks & countdown
+        if (cell.base === "U") {
+          ctx.save();
+          ctx.strokeStyle =
+            cell.unstableState === "cracking" ? "#ff5c6c" : "rgba(255, 184, 77, 0.65)";
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(px + 12, py + 14);
+          ctx.lineTo(px + 34, py + 36);
+          ctx.lineTo(px + 24, py + 58);
+          ctx.moveTo(px + 34, py + 36);
+          ctx.lineTo(px + 60, py + 26);
+          ctx.stroke();
+
+          if (cell.unstableState === "cracking") {
+            ctx.fillStyle = "#ffe0e5";
+            ctx.font = "bold 12px Segoe UI, sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText(`${cell.unstableTimer.toFixed(1)}s`, px + TILE / 2, py + TILE - 10);
+          }
+          ctx.restore();
+        }
+
+        // Hover highlight for clickable shards
+        if (hoverTile && hoverTile.x === x && hoverTile.y === y && getShardAt(x, y)) {
+          ctx.strokeStyle = "#4ee2ec";
+          ctx.lineWidth = 2;
+          ctx.strokeRect(px + 4, py + 4, TILE - 8, TILE - 8);
+        }
+      }
+    }
+  }
+
+  function drawSymmetryAxis() {
+    const axisPx = BOARD_X + state.def.axisX * TILE + TILE / 2;
+    ctx.save();
+    ctx.setLineDash([8, 7]);
+    ctx.lineDashOffset = -animTime * 18;
+    ctx.strokeStyle = state.symmetryAligned
+      ? "rgba(68, 227, 151, 0.75)"
+      : "rgba(233, 84, 181, 0.65)";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(axisPx, BOARD_Y - 12);
+    ctx.lineTo(axisPx, BOARD_Y + ROWS * TILE + 12);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawWindFlows() {
+    for (const seg of state.windSegments) {
+      const p1 = tileCenter(seg.x1, seg.y1);
+      const p2 = tileCenter(seg.x2, seg.y2);
+
+      // Glowing wind ribbon
+      ctx.save();
+      ctx.strokeStyle = "rgba(78, 226, 236, 0.35)";
+      ctx.lineWidth = Math.min(14, 4 + seg.speed / 6);
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(p1.cx, p1.cy);
+      ctx.lineTo(p2.cx, p2.cy);
+      ctx.stroke();
+
+      // Animated wind particles
+      const flowSpeed = 1.4 + seg.speed / 28;
+      for (let i = 0; i < 2; i++) {
+        const t = (animTime * flowSpeed + i * 0.5) % 1;
+        const px = p1.cx + (p2.cx - p1.cx) * t;
+        const py = p1.cy + (p2.cy - p1.cy) * t;
+        ctx.fillStyle = "#b5fbff";
+        ctx.beginPath();
+        ctx.arc(px, py, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawGenerators() {
+    for (const gen of state.generators) {
+      const { cx, cy } = tileCenter(gen.x, gen.y);
+      ctx.save();
+      ctx.translate(cx, cy);
+
+      // Housing
+      ctx.fillStyle = "#19284c";
+      ctx.strokeStyle = "#4ee2ec";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 26, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Spinning turbine blades
+      ctx.save();
+      ctx.rotate(animTime * 4.2);
+      ctx.strokeStyle = "#9ef7ff";
+      ctx.lineWidth = 2.5;
+      for (let i = 0; i < 4; i++) {
+        ctx.rotate(Math.PI / 2);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(17, 5);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Output nozzle arrow
+      const a = (gen.dir - 1) * (Math.PI / 2);
+      ctx.save();
+      ctx.rotate(a);
+      ctx.fillStyle = "#4ee2ec";
+      ctx.beginPath();
+      ctx.moveTo(31, 0);
+      ctx.lineTo(20, -7);
+      ctx.lineTo(20, 7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // Power badge
+      ctx.fillStyle = "#0b1020";
+      ctx.fillRect(-20, 14, 40, 16);
+      ctx.strokeStyle = "#4ee2ec";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(-20, 14, 40, 16);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 11px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(`${gen.power}kt`, 0, 26);
+
+      ctx.restore();
+    }
+  }
+
+  function drawTowers() {
+    const target = state.def.targetSpeed;
+    for (const t of state.towers) {
+      const { cx, cy } = tileCenter(t.x, t.y);
+      const matched = t.speed === target;
+      const over = t.speed > target;
+
+      ctx.save();
+      ctx.translate(cx, cy);
+
+      // Tower rose halo
+      ctx.fillStyle = matched ? "rgba(68, 227, 151, 0.22)" : "rgba(212, 175, 55, 0.14)";
+      ctx.beginPath();
+      ctx.arc(0, 0, 31, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#161d38";
+      ctx.strokeStyle = matched ? "#44e397" : over ? "#ff5c6c" : "#d4af37";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, 24, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Spinning anemometer cups
+      ctx.save();
+      ctx.rotate(t.angle);
+      ctx.strokeStyle = matched ? "#44e397" : "#f8e6a0";
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 3; i++) {
+        ctx.rotate((Math.PI * 2) / 3);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(15, 0);
+        ctx.stroke();
+        ctx.fillStyle = matched ? "#44e397" : "#4ee2ec";
+        ctx.beginPath();
+        ctx.arc(16, 0, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // Live gauge readout
+      ctx.fillStyle = "rgba(8, 11, 22, 0.92)";
+      ctx.fillRect(-28, 16, 56, 18);
+      ctx.strokeStyle = matched ? "#44e397" : over ? "#ff5c6c" : "#d4af37";
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(-28, 16, 56, 18);
+
+      ctx.fillStyle = matched ? "#44e397" : over ? "#ff8b97" : "#f4f1ea";
+      ctx.font = "bold 11px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(`${t.speed}/${target}kt`, 0, 29);
+
+      ctx.restore();
+    }
+  }
+
+  function drawShards() {
+    for (const s of state.shards) {
+      const { cx, cy } = tileCenter(s.x, s.y);
+      const ports = getShardPorts(s.type, s.rot);
+
+      ctx.save();
+      ctx.translate(cx, cy);
+
+      // Symmetry-pair rose halo
+      if (s.symPair > 0) {
+        ctx.strokeStyle = state.symmetryAligned ? "#44e397" : "#e954b5";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.arc(0, 0, 28, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Movable gold pedestal vs fixed crystal pedestal
+      ctx.fillStyle = s.movable ? "#2e2412" : "#18213f";
+      ctx.strokeStyle = s.movable ? "#ffb84d" : "#7a8cc4";
+      ctx.lineWidth = s.movable ? 2.5 : 1.8;
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4 + Math.PI / 8;
+        const r = 23;
+        if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Shard crystal channels
+      ctx.strokeStyle = "#6ff3ff";
+      ctx.lineWidth = 6;
+      ctx.lineCap = "round";
+      for (const p of ports) {
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(DX[p] * 21, DY[p] * 21);
+        ctx.stroke();
+      }
+
+      // Center gem
+      ctx.fillStyle = s.type === "splitter" ? "#e954b5" : "#4ee2ec";
+      ctx.beginPath();
+      ctx.arc(0, 0, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+  }
+
+  function drawPlayer() {
+    const { cx, cy } = tileCenter(state.player.x, state.player.y);
+    ctx.save();
+    ctx.translate(cx, cy);
+
+    // Cloak shadow
+    ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+    ctx.beginPath();
+    ctx.ellipse(0, 14, 14, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Windkeeper cloak
+    ctx.fillStyle = "#f8e6a0";
+    ctx.strokeStyle = "#0b0d17";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 13, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner sapphire crest
+    ctx.fillStyle = "#2d8f9e";
+    ctx.beginPath();
+    ctx.arc(0, -2, 6, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function update(dt) {
+    animTime += dt;
+    if (!state) return;
+
+    if (!state.won) {
+      state.elapsed += dt;
+    }
+
+    if (toastTimer > 0) {
+      toastTimer -= dt;
+      if (toastTimer <= 0) {
+        UI.toast.classList.add("hidden");
+      }
+    }
+
+    // Spin tower anemometers proportional to wind speed
+    for (const t of state.towers) {
+      t.angle += (0.4 + t.speed * 0.14) * dt;
+    }
+
+    // Update cracking unstable tiles
+    let fell = false;
+    let crumbledAny = false;
+    for (let y = 0; y < ROWS; y++) {
+      for (let x = 0; x < COLS; x++) {
+        const cell = state.grid[y][x];
+        if (cell.base === "U" && cell.unstableState === "cracking") {
+          cell.unstableTimer -= dt;
+          if (cell.unstableTimer <= 0) {
+            cell.unstableState = "crumbled";
+            cell.unstableTimer = 0;
+            crumbledAny = true;
+            if (state.player.x === x && state.player.y === y) {
+              fell = true;
+            }
+          }
+        }
+      }
+    }
+
+    if (fell) {
+      resetUnstableAndPlayer();
+    } else if (crumbledAny) {
+      recomputeWindAndSymmetry();
+    }
+  }
+
+  function render() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (!state) return;
+
+    drawBackgroundRose();
+    drawTiles();
+    drawSymmetryAxis();
+    drawWindFlows();
+    drawGenerators();
+    drawTowers();
+    drawShards();
+    drawPlayer();
+  }
+
+  function loop(now) {
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+    update(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  loadLevel(0);
+  requestAnimationFrame(loop);
+})();
