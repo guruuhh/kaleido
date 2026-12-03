@@ -1,12 +1,18 @@
 (() => {
   const canvas = document.getElementById("game-canvas");
+  const CANVAS_WIDTH = 960;
+  const CANVAS_HEIGHT = 608;
+  const PIXEL_RATIO = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.round(CANVAS_WIDTH * PIXEL_RATIO);
+  canvas.height = Math.round(CANVAS_HEIGHT * PIXEL_RATIO);
   const ctx = canvas.getContext("2d");
+  ctx.scale(PIXEL_RATIO, PIXEL_RATIO);
 
   const COLS = 11;
   const ROWS = 7;
   const TILE = 76;
-  const BOARD_X = Math.floor((canvas.width - COLS * TILE) / 2);
-  const BOARD_Y = Math.floor((canvas.height - ROWS * TILE) / 2);
+  const BOARD_X = Math.floor((CANVAS_WIDTH - COLS * TILE) / 2);
+  const BOARD_Y = Math.floor((CANVAS_HEIGHT - ROWS * TILE) / 2);
 
   // Directions: 0=N, 1=E, 2=S, 3=W
   const DX = [0, 1, 0, -1];
@@ -538,8 +544,8 @@
 
   function canvasToGrid(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
-    const scaleX = canvas.width / rect.width;
-    const scaleY = canvas.height / rect.height;
+    const scaleX = CANVAS_WIDTH / rect.width;
+    const scaleY = CANVAS_HEIGHT / rect.height;
     const cx = (clientX - rect.left) * scaleX;
     const cy = (clientY - rect.top) * scaleY;
     const gx = Math.floor((cx - BOARD_X) / TILE);
@@ -596,7 +602,7 @@
     grad.addColorStop(0.5, "rgba(233, 84, 181, 0.08)");
     grad.addColorStop(1, "rgba(9, 11, 20, 0)");
     ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
     // Subtle rotating stained-glass mandala behind the board
     ctx.save();
@@ -980,7 +986,7 @@
   }
 
   function render() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
     if (!state) return;
 
     drawBackgroundRose();
