@@ -182,6 +182,10 @@ button.primary:hover {
   cursor: pointer;
 }
 
+.touch-controls {
+  display: none;
+}
+
 .toast {
   position: absolute;
   bottom: 16px;
@@ -294,4 +298,31 @@ button.primary:hover {
 
 .legend-bar strong {
   color: #f8e6a0;
+}
+
+@media (max-width: 700px) {
+  .touch-controls {
+    display: grid;
+    grid-template-areas:
+      ". up ."
+      "left down right";
+    grid-template-columns: repeat(3, 48px);
+    gap: 5px;
+    justify-content: center;
+    padding: 8px;
+    border-top: 1px solid var(--border-subtle);
+    background: rgba(19, 23, 42, 0.92);
+  }
+
+  .touch-controls button {
+    min-height: 42px;
+    padding: 4px;
+    font-size: 1.1rem;
+    touch-action: manipulation;
+  }
+
+  .touch-controls [data-move="0,-1"] { grid-area: up; }
+  .touch-controls [data-move="-1,0"] { grid-area: left; }
+  .touch-controls [data-move="0,1"] { grid-area: down; }
+  .touch-controls [data-move="1,0"] { grid-area: right; }
 }

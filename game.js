@@ -33,6 +33,7 @@
     towersPill: document.getElementById("towers-pill"),
     levelSelect: document.getElementById("level-select"),
     resetBtn: document.getElementById("reset-btn"),
+    moveButtons: document.querySelectorAll("[data-move]"),
     helpBtn: document.getElementById("help-btn"),
     toast: document.getElementById("toast"),
     victoryOverlay: document.getElementById("victory-overlay"),
@@ -528,6 +529,12 @@
       loadLevel(currentLevelIdx);
     }
   });
+
+  for (const button of UI.moveButtons) {
+    button.addEventListener("click", () => {
+      tryMovePlayer(...button.dataset.move.split(",").map(Number));
+    });
+  }
 
   function canvasToGrid(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
