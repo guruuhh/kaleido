@@ -24,11 +24,11 @@
         </div>
         <div class="pill" id="symmetry-pill">
           <span class="label">SYMMETRY AXIS</span>
-          <span class="value" id="symmetry-status">MISALIGNED</span>
+          <span class="value" id="symmetry-status" aria-live="polite">MISALIGNED</span>
         </div>
         <div class="pill" id="towers-pill">
           <span class="label">TOWERS</span>
-          <span class="value" id="towers-status">0 / 2</span>
+          <span class="value" id="towers-status" aria-live="polite">0 / 2</span>
         </div>
       </div>
 
@@ -44,7 +44,15 @@
     </header>
 
     <main class="stage-wrap">
-      <canvas id="game-canvas" width="960" height="608"></canvas>
+      <canvas
+        id="game-canvas"
+        width="960"
+        height="608"
+        tabindex="0"
+        role="img"
+        aria-label="Puzzle board. Use WASD or arrow keys to move. Click a crystal shard to rotate it."
+        aria-describedby="game-instructions"
+      >Your browser does not support the canvas game board.</canvas>
       <div class="touch-controls" role="group" aria-label="Touch movement controls">
         <button type="button" data-move="0,-1" aria-label="Move up">↑</button>
         <button type="button" data-move="-1,0" aria-label="Move left">←</button>
@@ -54,7 +62,7 @@
 
       <div id="toast" class="toast hidden" role="status"></div>
 
-      <div id="victory-overlay" class="overlay hidden">
+      <div id="victory-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="victory-title">
         <div class="modal-card">
           <div class="modal-badge">HARMONY ACHIEVED</div>
           <h2 id="victory-title">Tower Network Balanced!</h2>
@@ -67,10 +75,10 @@
         </div>
       </div>
 
-      <div id="help-overlay" class="overlay hidden">
+      <div id="help-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="help-title">
         <div class="modal-card">
           <div class="modal-badge">WINDKEEPER'S MANUAL</div>
-          <h2>How to Play</h2>
+          <h2 id="help-title">How to Play</h2>
           <ul class="help-list">
             <li><strong>Move:</strong> Use <code>WASD</code> or <code>Arrow Keys</code> to walk across the stained-glass catwalks.</li>
             <li><strong>Rotate Shards:</strong> <strong>Click</strong> any symmetry shard to rotate it 90° clockwise.</li>
@@ -86,7 +94,7 @@
       </div>
     </main>
 
-    <footer class="legend-bar">
+    <footer id="game-instructions" class="legend-bar">
       <span><strong>WASD / Arrows</strong> Move</span>
       <span><strong>Click Shard</strong> Rotate 90°</span>
       <span><strong>Push Gold Shards</strong> Relocate</span>
