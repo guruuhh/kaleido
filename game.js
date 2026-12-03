@@ -31,6 +31,7 @@
   };
 
   const UI = {
+    canvas,
     subtitle: document.getElementById("level-subtitle"),
     targetSpeed: document.getElementById("target-speed"),
     symmetryStatus: document.getElementById("symmetry-status"),
@@ -150,6 +151,7 @@
   let toastTimer = 0;
   let hoverTile = null;
   let animationFrameId = null;
+  let previousFocus = null;
 
   function getShardPorts(type, rot) {
     const r = ((rot % 4) + 4) % 4;
@@ -163,6 +165,19 @@
       return [(r + 3) % 4, r, (r + 1) % 4];
     }
     return [];
+  }
+
+  function openOverlay(overlay, focusTarget) {
+    previousFocus = document.activeElement;
+    overlay.classList.remove("hidden");
+    focusTarget.focus();
+  }
+
+  function closeOverlay(overlay) {
+    overlay.classList.add("hidden");
+    const target = previousFocus;
+    previousFocus = null;
+    if (target && target.isConnected) target.focus();
   }
 
   function validateLevelDefinition(def, idx) {
@@ -267,7 +282,13 @@
     UI.levelSelect.value = String(idx);
     UI.subtitle.textContent = def.name;
     UI.targetSpeed.textContent = `${def.targetSpeed} kt`;
+    const victoryWasOpen = !UI.victoryOverlay.classList.contains("hidden");
     UI.victoryOverlay.classList.add("hidden");
+    if (victoryWasOpen) {
+      const target = previousFocus;
+      previousFocus = null;
+      (target && target.isConnected ? target : UI.canvas).focus();
+    }
 
     const grid = [];
     for (let y = 0; y < ROWS; y++) {
@@ -460,7 +481,10 @@
     UI.victoryDesc.textContent = `All ${state.towers.length} tower anemometers equalized at ${state.def.targetSpeed} kt with perfect stained-glass symmetry.`;
     UI.victoryStats.textContent = `Time: ${state.elapsed.toFixed(1)}s  •  Steps: ${state.moves}  •  Rotations: ${state.clicks}`;
     UI.nextLevelBtn.style.display = currentLevelIdx < LEVELS.length - 1 ? "inline-block" : "none";
-    UI.victoryOverlay.classList.remove("hidden");
+    openOverlay(
+      UI.victoryOverlay,
+      currentLevelIdx < LEVELS.length - 1 ? UI.nextLevelBtn : UI.replayBtn,
+    );
   }
 
   function tryMovePlayer(dx, dy) {
@@ -516,8 +540,28 @@
 
   // Input Handlers
   window.addEventListener("keydown", (e) => {
-    if (!UI.helpOverlay.classList.contains("hidden")) {
-      if (e.key === "Escape") UI.helpOverlay.classList.add("hidden");
+    const activeOverlay = !UI.helpOverlay.classList.contains("hidden")
+      ? UI.helpOverlay
+      : !UI.victoryOverlay.classList.contains("hidden")
+        ? UI.victoryOverlay
+        : null;
+    if (activeOverlay) {
+      if (e.key === "Tab") {
+        const focusable = activeOverlay.querySelectorAll(
+          "button:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex='-1'])",
+        );
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      } else if (activeOverlay === UI.helpOverlay && e.key === "Escape") {
+        closeOverlay(UI.helpOverlay);
+      }
       return;
     }
     const k = e.key.toLowerCase();
@@ -582,8 +626,8 @@
   UI.nextLevelBtn.addEventListener("click", () => {
     if (currentLevelIdx < LEVELS.length - 1) loadLevel(currentLevelIdx + 1);
   });
-  UI.helpBtn.addEventListener("click", () => UI.helpOverlay.classList.remove("hidden"));
-  UI.closeHelpBtn.addEventListener("click", () => UI.helpOverlay.classList.add("hidden"));
+  UI.helpBtn.addEventListener("click", () => openOverlay(UI.helpOverlay, UI.closeHelpBtn));
+  UI.closeHelpBtn.addEventListener("click", () => closeOverlay(UI.helpOverlay));
 
   // Rendering Helpers
   function tileCenter(gx, gy) {
