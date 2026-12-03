@@ -13,6 +13,16 @@
   const DY = [-1, 0, 1, 0];
   const OPP = [2, 3, 0, 1];
   const MIRROR_DIR = [0, 3, 2, 1];
+  const KEY_DIRECTIONS = {
+    w: [0, -1],
+    ArrowUp: [0, -1],
+    s: [0, 1],
+    ArrowDown: [0, 1],
+    a: [-1, 0],
+    ArrowLeft: [-1, 0],
+    d: [1, 0],
+    ArrowRight: [1, 0],
+  };
 
   const UI = {
     subtitle: document.getElementById("level-subtitle"),
@@ -504,19 +514,17 @@
       return;
     }
     const k = e.key.toLowerCase();
-    if (k === "w" || e.key === "ArrowUp") {
+    const direction = KEY_DIRECTIONS[k] || KEY_DIRECTIONS[e.key];
+    if (direction) {
       e.preventDefault();
-      tryMovePlayer(0, -1);
-    } else if (k === "s" || e.key === "ArrowDown") {
-      e.preventDefault();
-      tryMovePlayer(0, 1);
-    } else if (k === "a" || e.key === "ArrowLeft") {
-      e.preventDefault();
-      tryMovePlayer(-1, 0);
-    } else if (k === "d" || e.key === "ArrowRight") {
-      e.preventDefault();
-      tryMovePlayer(1, 0);
-    } else if (k === "r") {
+      const now = performance.now();
+      if (!e.repeat || now - lastKeyboardMoveAt >= 130) {
+        tryMovePlayer(...direction);
+        lastKeyboardMoveAt = now;
+      }
+      return;
+    }
+    if (k === "r") {
       loadLevel(currentLevelIdx);
     }
   });
