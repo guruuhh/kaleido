@@ -56,6 +56,21 @@
             throw new Error("hint did not reflect the current symmetry state");
           }
         });
+        test("keeps best time and move count independently per level", () => {
+          const storage = frame.contentWindow.localStorage;
+          const key = game.getBestStatsKey();
+          const original = storage.getItem(key);
+          try {
+            storage.removeItem(key);
+            game.saveBestResult(0, 18, 12);
+            const best = game.saveBestResult(0, 22, 8);
+            equal(best.time, 18);
+            equal(best.moves, 8);
+          } finally {
+            if (original === null) storage.removeItem(key);
+            else storage.setItem(key, original);
+          }
+        });
         test("moves the player and counts steps", () => {
           game.move(-1, 0);
           equal(game.getState().player.x, 4);

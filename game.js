@@ -20,6 +20,7 @@
   const DY = [-1, 0, 1, 0];
   const OPP = [2, 3, 0, 1];
   const MIRROR_DIR = [0, 3, 2, 1];
+  const BEST_STATS_KEY = "kaleidoAnemometer.bestStats";
   const KEY_DIRECTIONS = {
     w: [0, -1],
     ArrowUp: [0, -1],
@@ -563,11 +564,63 @@
     );
   }
 
+  function saveBestResult(levelIdx, elapsed, moves) {
+    if (
+      !Number.isInteger(levelIdx) ||
+      levelIdx < 0 ||
+      levelIdx >= LEVELS.length ||
+      !Number.isFinite(elapsed) ||
+      elapsed < 0 ||
+      !Number.isInteger(moves) ||
+      moves < 0
+    ) {
+      throw new RangeError("Cannot save invalid completion statistics.");
+    }
+
+    let records;
+    try {
+      const serialized = window.localStorage.getItem(BEST_STATS_KEY);
+      records = serialized ? JSON.parse(serialized) : {};
+    } catch (error) {
+      if (!(error instanceof DOMException) && !(error instanceof SyntaxError)) throw error;
+      console.error("Unable to read saved best results.", error);
+      return null;
+    }
+    if (!records || typeof records !== "object" || Array.isArray(records)) {
+      console.error("Saved best results have an invalid format.");
+      return null;
+    }
+
+    const previous = records[levelIdx];
+    const best = {
+      time: previous && Number.isFinite(previous.time)
+        ? Math.min(previous.time, elapsed)
+        : elapsed,
+      moves: previous && Number.isInteger(previous.moves)
+        ? Math.min(previous.moves, moves)
+        : moves,
+    };
+    records[levelIdx] = best;
+
+    try {
+      window.localStorage.setItem(BEST_STATS_KEY, JSON.stringify(records));
+    } catch (error) {
+      if (!(error instanceof DOMException)) throw error;
+      console.error("Unable to save best results.", error);
+      return null;
+    }
+    return best;
+  }
+
   function triggerVictory() {
     state.won = true;
     UI.victoryTitle.textContent = `${state.def.name} Complete!`;
     UI.victoryDesc.textContent = `All ${state.towers.length} tower anemometers equalized at ${state.def.targetSpeed} kt with perfect stained-glass symmetry.`;
-    UI.victoryStats.textContent = `Time: ${state.elapsed.toFixed(1)}s  •  Steps: ${state.moves}  •  Rotations: ${state.clicks}`;
+    const best = saveBestResult(currentLevelIdx, state.elapsed, state.moves);
+    const bestSummary = best
+      ? `Best time: ${best.time.toFixed(1)}s  •  Fewest steps: ${best.moves}`
+      : "Personal best could not be saved in browser storage.";
+    UI.victoryStats.textContent = `Time: ${state.elapsed.toFixed(1)}s  •  Steps: ${state.moves}  •  Rotations: ${state.clicks}  •  ${bestSummary}`;
     UI.nextLevelBtn.style.display = currentLevelIdx < LEVELS.length - 1 ? "inline-block" : "none";
     openOverlay(
       UI.victoryOverlay,
@@ -1206,6 +1259,8 @@
       showHint,
       getToastText: () => UI.toast.textContent,
       undoLastAction,
+      saveBestResult,
+      getBestStatsKey: () => BEST_STATS_KEY,
       validateLevelDefinition,
       loadLevel,
       move: tryMovePlayer,
