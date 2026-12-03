@@ -312,7 +312,7 @@
       player: { ...def.playerStart },
       generators: def.generators.map((g) => ({ ...g })),
       towers: def.towers.map((t) => ({ ...t, speed: 0, angle: 0 })),
-      shards: def.shards.map((s, i) => ({ ...s, id: i })),
+      shards: def.shards.map((s, i) => ({ ...s, id: i, rotationAnimation: null })),
       windSegments: [],
       symmetryAligned: false,
       won: false,
@@ -478,6 +478,16 @@
     }
   }
 
+  function rotateShard(shard) {
+    shard.rot = (shard.rot + 1) % 4;
+    shard.rotationAnimation = motionPreference.matches
+      ? null
+      : { elapsed: 0, duration: 0.16 };
+    state.clicks += 1;
+    recomputeWindAndSymmetry();
+    showToast("Shard rotated 90° clockwise.", 1.2);
+  }
+
   function triggerVictory() {
     state.won = true;
     UI.victoryTitle.textContent = `${state.def.name} Complete!`;
@@ -630,9 +640,7 @@
     if (!pos) return;
     const shard = getShardAt(pos.x, pos.y);
     if (shard) {
-      shard.rot = (shard.rot + 1) % 4;
-      state.clicks += 1;
-      recomputeWindAndSymmetry();
+      rotateShard(shard);
     }
   });
 
@@ -951,6 +959,14 @@
       ctx.stroke();
 
       // Shard crystal channels
+      ctx.save();
+      if (s.rotationAnimation) {
+        const progress = Math.min(
+          s.rotationAnimation.elapsed / s.rotationAnimation.duration,
+          1,
+        );
+        ctx.rotate(-((1 - progress) * Math.PI) / 2);
+      }
       ctx.strokeStyle = "#6ff3ff";
       ctx.lineWidth = 6;
       ctx.lineCap = "round";
@@ -960,6 +976,7 @@
         ctx.lineTo(DX[p] * 21, DY[p] * 21);
         ctx.stroke();
       }
+      ctx.restore();
 
       // Center gem
       ctx.fillStyle = s.type === "splitter" ? "#e954b5" : "#4ee2ec";
@@ -1007,6 +1024,14 @@
     if (playerAnimation) {
       playerAnimation.elapsed += dt;
       if (playerAnimation.elapsed >= playerAnimation.duration) playerAnimation = null;
+    }
+    for (const shard of state.shards) {
+      if (shard.rotationAnimation) {
+        shard.rotationAnimation.elapsed += dt;
+        if (shard.rotationAnimation.elapsed >= shard.rotationAnimation.duration) {
+          shard.rotationAnimation = null;
+        }
+      }
     }
 
     if (!state.won) {
@@ -1102,9 +1127,7 @@
       rotateAt(x, y) {
         const shard = getShardAt(x, y);
         if (!shard) return false;
-        shard.rot = (shard.rot + 1) % 4;
-        state.clicks += 1;
-        recomputeWindAndSymmetry();
+        rotateShard(shard);
         return true;
       },
       update,

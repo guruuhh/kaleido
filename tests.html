@@ -72,6 +72,14 @@
           equal(game.getState().shards[0].rot, (before + 1) % 4);
           equal(game.getState().clicks, 1);
         });
+        test("animates shard rotation to its new orientation", () => {
+          game.loadLevel(0);
+          game.rotateAt(5, 3);
+          const shard = game.getState().shards[0];
+          if (!shard.rotationAnimation) throw new Error("rotation animation did not start");
+          game.update(0.17);
+          equal(shard.rotationAnimation, null);
+        });
         test("loads levels with their own tower layouts", () => {
           game.loadLevel(1);
           equal(game.getState().def.targetSpeed, 20);
