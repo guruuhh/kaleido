@@ -41,6 +41,7 @@
     towersPill: document.getElementById("towers-pill"),
     levelSelect: document.getElementById("level-select"),
     resetBtn: document.getElementById("reset-btn"),
+    undoBtn: document.getElementById("undo-btn"),
     hintBtn: document.getElementById("hint-btn"),
     moveButtons: document.querySelectorAll("[data-move]"),
     helpBtn: document.getElementById("help-btn"),
@@ -155,6 +156,7 @@
   let animationFrameId = null;
   let previousFocus = null;
   let playerAnimation = null;
+  let undoSnapshot = null;
 
   function getShardPorts(type, rot) {
     const r = ((rot % 4) + 4) % 4;
@@ -321,6 +323,8 @@
       clicks: 0,
       elapsed: 0,
     };
+    undoSnapshot = null;
+    UI.undoBtn.disabled = true;
     playerAnimation = null;
 
     recomputeWindAndSymmetry();
@@ -480,6 +484,7 @@
   }
 
   function rotateShard(shard) {
+    saveUndoSnapshot();
     shard.rot = (shard.rot + 1) % 4;
     shard.rotationAnimation = motionPreference.matches
       ? null
@@ -487,6 +492,56 @@
     state.clicks += 1;
     recomputeWindAndSymmetry();
     showToast("Shard rotated 90° clockwise.", 1.2);
+  }
+
+  function saveUndoSnapshot() {
+    undoSnapshot = {
+      player: { ...state.player },
+      shards: state.shards.map(({ x, y, rot }) => ({ x, y, rot })),
+      unstable: state.grid.map((row) =>
+        row.map(({ unstableState, unstableTimer }) => ({ unstableState, unstableTimer })),
+      ),
+      moves: state.moves,
+      clicks: state.clicks,
+      won: state.won,
+    };
+    UI.undoBtn.disabled = false;
+  }
+
+  function undoLastAction() {
+    if (!undoSnapshot) {
+      showToast("There is no move to undo.", 1.5);
+      return false;
+    }
+
+    const snapshot = undoSnapshot;
+    undoSnapshot = null;
+    state.player = { ...snapshot.player };
+    state.shards.forEach((shard, index) => {
+      shard.x = snapshot.shards[index].x;
+      shard.y = snapshot.shards[index].y;
+      shard.rot = snapshot.shards[index].rot;
+      shard.rotationAnimation = null;
+    });
+    state.grid.forEach((row, y) => {
+      row.forEach((cell, x) => {
+        cell.unstableState = snapshot.unstable[y][x].unstableState;
+        cell.unstableTimer = snapshot.unstable[y][x].unstableTimer;
+      });
+    });
+    state.moves = snapshot.moves;
+    state.clicks = snapshot.clicks;
+    state.won = snapshot.won;
+    playerAnimation = null;
+    UI.undoBtn.disabled = true;
+    if (!UI.victoryOverlay.classList.contains("hidden")) {
+      UI.victoryOverlay.classList.add("hidden");
+      previousFocus = null;
+      UI.canvas.focus();
+    }
+    recomputeWindAndSymmetry();
+    showToast("Last action undone.", 1.5);
+    return true;
   }
 
   function showHint() {
@@ -539,8 +594,11 @@
         showToast("Blocked! Cannot push shard there.", 1.5);
         return;
       }
+      saveUndoSnapshot();
       shard.x = px;
       shard.y = py;
+    } else {
+      saveUndoSnapshot();
     }
 
     const from = getPlayerRenderPosition();
@@ -625,6 +683,8 @@
     }
     if (k === "r") {
       loadLevel(currentLevelIdx);
+    } else if (k === "z") {
+      undoLastAction();
     }
   });
 
@@ -668,6 +728,7 @@
     loadLevel(Number(e.target.value));
   });
   UI.resetBtn.addEventListener("click", () => loadLevel(currentLevelIdx));
+  UI.undoBtn.addEventListener("click", undoLastAction);
   UI.hintBtn.addEventListener("click", showHint);
   UI.replayBtn.addEventListener("click", () => loadLevel(currentLevelIdx));
   UI.nextLevelBtn.addEventListener("click", () => {
@@ -1144,6 +1205,7 @@
       getPlayerRenderPosition,
       showHint,
       getToastText: () => UI.toast.textContent,
+      undoLastAction,
       validateLevelDefinition,
       loadLevel,
       move: tryMovePlayer,

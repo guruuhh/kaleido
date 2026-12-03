@@ -39,6 +39,7 @@
           <option value="2">Level 3 – Grand Cathedral</option>
         </select>
         <button id="reset-btn" type="button" title="Reset Level (R)">Reset (R)</button>
+        <button id="undo-btn" type="button" title="Undo the last move (Z)" disabled>Undo (Z)</button>
         <button id="hint-btn" type="button" title="Show a gameplay hint">Hint</button>
         <button id="help-btn" type="button" title="How to Play">?</button>
       </div>
@@ -84,6 +85,7 @@
             <li><strong>Move:</strong> Use <code>WASD</code> or <code>Arrow Keys</code> to walk across the stained-glass catwalks.</li>
             <li><strong>Rotate Shards:</strong> <strong>Click</strong> any symmetry shard to rotate it 90° clockwise.</li>
             <li><strong>Move Shards:</strong> Walk into gold-framed <strong>Movable Shards</strong> to push them onto empty floor tiles.</li>
+            <li><strong>Undo:</strong> Press <code>Z</code> or choose Undo to reverse your last move or shard rotation.</li>
             <li><strong>Unstable Floor:</strong> Cracked amber tiles <strong>crumble 2 seconds</strong> after you step on them!</li>
             <li><strong>Symmetry Axis:</strong> Mirror the glowing magenta <strong>Rose Shards</strong> across the center axis.</li>
             <li><strong>Goal:</strong> Equalize every tower's wind-speed gauge to the target value while keeping the symmetry axis aligned.</li>
@@ -103,6 +105,7 @@
       <span><strong>Cracked Tiles</strong> Crumble in 2.0s</span>
       <span><strong>Hint</strong> Request a clue</span>
       <span><strong>R</strong> Reset</span>
+      <span><strong>Z</strong> Undo</span>
     </footer>
   </div>
 

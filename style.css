@@ -162,6 +162,11 @@ button:active {
   transform: translateY(1px);
 }
 
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
 button.primary {
   background: linear-gradient(135deg, #2d8f9e, #4ee2ec);
   color: #09101c;

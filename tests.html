@@ -61,6 +61,11 @@
           equal(game.getState().player.x, 4);
           equal(game.getState().moves, 1);
         });
+        test("undoes movement and restores the step count", () => {
+          game.undoLastAction();
+          equal(game.getState().player.x, 5);
+          equal(game.getState().moves, 0);
+        });
         test("eases the player between tiles", () => {
           game.loadLevel(0);
           game.move(-1, 0);
@@ -77,6 +82,9 @@
           game.rotateAt(5, 3);
           equal(game.getState().shards[0].rot, (before + 1) % 4);
           equal(game.getState().clicks, 1);
+          game.undoLastAction();
+          equal(game.getState().shards[0].rot, before);
+          equal(game.getState().clicks, 0);
         });
         test("animates shard rotation to its new orientation", () => {
           game.loadLevel(0);
