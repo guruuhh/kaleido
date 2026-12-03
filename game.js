@@ -3,6 +3,7 @@
   const CANVAS_WIDTH = 960;
   const CANVAS_HEIGHT = 608;
   const PIXEL_RATIO = Math.min(window.devicePixelRatio || 1, 2);
+  const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
   canvas.width = Math.round(CANVAS_WIDTH * PIXEL_RATIO);
   canvas.height = Math.round(CANVAS_HEIGHT * PIXEL_RATIO);
   const ctx = canvas.getContext("2d");
@@ -983,7 +984,7 @@
   }
 
   function update(dt) {
-    animTime += dt;
+    if (!motionPreference.matches) animTime += dt;
     if (!state) return;
 
     if (!state.won) {
@@ -998,8 +999,10 @@
     }
 
     // Spin tower anemometers proportional to wind speed
-    for (const t of state.towers) {
-      t.angle += (0.4 + t.speed * 0.14) * dt;
+    if (!motionPreference.matches) {
+      for (const t of state.towers) {
+        t.angle += (0.4 + t.speed * 0.14) * dt;
+      }
     }
 
     // Update cracking unstable tiles
@@ -1069,6 +1072,7 @@
     window.KaleidoTest = Object.freeze({
       getState: () => state,
       getLevelCount: () => LEVELS.length,
+      getAnimationTime: () => animTime,
       validateLevelDefinition,
       loadLevel,
       move: tryMovePlayer,
