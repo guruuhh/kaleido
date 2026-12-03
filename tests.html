@@ -71,6 +71,27 @@
             else storage.setItem(key, original);
           }
         });
+        test("marks completed levels without locking level selection", () => {
+          const storage = frame.contentWindow.localStorage;
+          const key = game.getBestStatsKey();
+          const original = storage.getItem(key);
+          try {
+            storage.removeItem(key);
+            game.saveBestResult(2, 20, 10);
+            game.refreshLevelCompletion();
+            const options = frame.contentDocument.querySelector("#level-select").options;
+            if (!options[2].textContent.includes("(Complete)")) {
+              throw new Error("saved level was not marked complete");
+            }
+            if (options[0].disabled || options[1].disabled || options[2].disabled) {
+              throw new Error("level selection should remain available");
+            }
+          } finally {
+            if (original === null) storage.removeItem(key);
+            else storage.setItem(key, original);
+            game.refreshLevelCompletion();
+          }
+        });
         test("moves the player and counts steps", () => {
           game.move(-1, 0);
           equal(game.getState().player.x, 4);

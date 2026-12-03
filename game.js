@@ -158,6 +158,7 @@
   let previousFocus = null;
   let playerAnimation = null;
   let undoSnapshot = null;
+  const completedLevels = new Set();
 
   function getShardPorts(type, rot) {
     const r = ((rot % 4) + 4) % 4;
@@ -577,19 +578,8 @@
       throw new RangeError("Cannot save invalid completion statistics.");
     }
 
-    let records;
-    try {
-      const serialized = window.localStorage.getItem(BEST_STATS_KEY);
-      records = serialized ? JSON.parse(serialized) : {};
-    } catch (error) {
-      if (!(error instanceof DOMException) && !(error instanceof SyntaxError)) throw error;
-      console.error("Unable to read saved best results.", error);
-      return null;
-    }
-    if (!records || typeof records !== "object" || Array.isArray(records)) {
-      console.error("Saved best results have an invalid format.");
-      return null;
-    }
+    const records = readBestRecords();
+    if (!records) return null;
 
     const previous = records[levelIdx];
     const best = {
@@ -612,11 +602,54 @@
     return best;
   }
 
+  function readBestRecords() {
+    let records;
+    try {
+      const serialized = window.localStorage.getItem(BEST_STATS_KEY);
+      records = serialized ? JSON.parse(serialized) : {};
+    } catch (error) {
+      if (!(error instanceof DOMException) && !(error instanceof SyntaxError)) throw error;
+      console.error("Unable to read saved best results.", error);
+      return null;
+    }
+    if (!records || typeof records !== "object" || Array.isArray(records)) {
+      console.error("Saved best results have an invalid format.");
+      return null;
+    }
+    return records;
+  }
+
+  function updateLevelOptionLabels() {
+    for (let idx = 0; idx < LEVELS.length; idx++) {
+      const option = UI.levelSelect.options[idx];
+      if (!option.dataset.baseLabel) option.dataset.baseLabel = option.textContent;
+      const completed = completedLevels.has(idx);
+      option.textContent = `${option.dataset.baseLabel}${completed ? " (Complete)" : ""}`;
+    }
+  }
+
+  function refreshLevelCompletion() {
+    const records = readBestRecords();
+    if (!records) return;
+    completedLevels.clear();
+    for (let idx = 0; idx < LEVELS.length; idx++) {
+      const record = records[idx];
+      if (record && (Number.isFinite(record.time) || Number.isInteger(record.moves))) {
+        completedLevels.add(idx);
+      }
+    }
+    updateLevelOptionLabels();
+  }
+
   function triggerVictory() {
     state.won = true;
     UI.victoryTitle.textContent = `${state.def.name} Complete!`;
     UI.victoryDesc.textContent = `All ${state.towers.length} tower anemometers equalized at ${state.def.targetSpeed} kt with perfect stained-glass symmetry.`;
     const best = saveBestResult(currentLevelIdx, state.elapsed, state.moves);
+    if (best) {
+      completedLevels.add(currentLevelIdx);
+      updateLevelOptionLabels();
+    }
     const bestSummary = best
       ? `Best time: ${best.time.toFixed(1)}s  •  Fewest steps: ${best.moves}`
       : "Personal best could not be saved in browser storage.";
@@ -1261,6 +1294,7 @@
       undoLastAction,
       saveBestResult,
       getBestStatsKey: () => BEST_STATS_KEY,
+      refreshLevelCompletion,
       validateLevelDefinition,
       loadLevel,
       move: tryMovePlayer,
@@ -1275,5 +1309,6 @@
   }
 
   loadLevel(0);
+  refreshLevelCompletion();
   if (!document.hidden) animationFrameId = requestAnimationFrame(loop);
 })();
